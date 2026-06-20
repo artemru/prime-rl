@@ -167,6 +167,7 @@ class EvalBatchMetrics:
     num_turns_min: float = 0.0
     num_turns_max: float = 0.0
     pass_at_k: dict[str, float] = field(default_factory=dict)
+    extra_metrics: dict[str, float] = field(default_factory=dict)
 
     def to_wandb_dict(self, *, env_name: str, step: int) -> dict[str, float]:
         prefix = f"eval/{env_name}"
@@ -186,6 +187,8 @@ class EvalBatchMetrics:
             out[f"{prefix}/num_turns/min"] = self.num_turns_min
             out[f"{prefix}/num_turns/max"] = self.num_turns_max
             for k, v in self.pass_at_k.items():
+                out[f"{prefix}/{k}"] = v
+            for k, v in self.extra_metrics.items():
                 out[f"{prefix}/{k}"] = v
         return out
 

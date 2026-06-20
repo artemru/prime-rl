@@ -115,7 +115,11 @@ class EvalSink:
         Errored rollouts (env failures, cancellations, task exceptions) are
         excluded from reward / pass@k / seq_len aggregation (including them
         at reward=0 would bias the score down) and surfaced separately as
-        ``n_cancelled`` / ``n_errored``."""
+        ``n_cancelled`` / ``n_errored``.
+
+        Per-direction and per-metric breakdowns are computed from the rollout
+        ``info.direction`` and ``metrics`` dicts and emitted as ``extra_metrics``
+        so they reach wandb via ``to_wandb_dict``."""
         env_name, step = key
         rollouts = self.pending_batches.pop(key, [])
 
@@ -156,5 +160,35 @@ class EvalSink:
                 for k in keys:
                     values = [d[k] for d in pass_at_k_per_example if k in d]
                     metrics.pass_at_k[k] = float(sum(values) / len(values))
+
+            # ── Per-metric aggregation (from rubric metrics dict) ─────────
+            all_metric_names: set[str] = set()
+            for r in valid:
+                rm = r.raw.get("metrics")
+                if rm:
+                    all_metric_names.update(rm.keys())
+            for metric_name in sorted(all_metric_names):
+                vals = [r.raw["metrics"][metric_name] for r in valid if r.raw.get("metrics") and metric_name in r.raw["metrics"]]
+                if vals:
+                    metrics.extra_metrics[f"metrics/{metric_name}"] = float(sum(vals) / len(vals))
+
+            # ── Per-direction aggregation ──────────────────────────────────
+            by_direction: dict[str, list[EvalRollout]] = defaultdict(list)
+            for r in valid:
+                info = r.raw.get("info") or {}
+                direction = info.get("direction", "")
+                if direction:
+                    by_direction[direction].append(r)
+
+            for direction, dir_rollouts in sorted(by_direction.items()):
+                dir_rewards = [r.reward for r in dir_rollouts]
+                metrics.extra_metrics[f"direction/{direction}/reward_mean"] = float(sum(dir_rewards) / len(dir_rewards))
+                metrics.extra_metrics[f"direction/{direction}/n_rollouts"] = float(len(dir_rollouts))
+
+                # Per-direction × per-metric
+                for metric_name in sorted(all_metric_names):
+                    vals = [r.raw["metrics"][metric_name] for r in dir_rollouts if r.raw.get("metrics") and metric_name in r.raw["metrics"]]
+                    if vals:
+                        metrics.extra_metrics[f"direction/{direction}/{metric_name}"] = float(sum(vals) / len(vals))
 
         return EvalBatch(env_name=env_name, step=step, rollouts=rollouts, metrics=metrics)
