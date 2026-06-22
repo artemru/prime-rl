@@ -20,6 +20,9 @@ class SlurmConfig(BaseConfig):
     partition: str = "cluster"
     """SLURM partition (#SBATCH --partition)."""
 
+    qos: str | None = None
+    """SLURM QoS (#SBATCH --qos). Required on some clusters (e.g. H200 partition on FAIR-SC)."""
+
     nodelist: str | None = None
     """Comma-separated list of specific nodes to run on (#SBATCH --nodelist)."""
 
@@ -45,6 +48,7 @@ class SlurmConfig(BaseConfig):
             "job_name": self.job_name,
             "project_dir": self.project_dir,
             "partition": self.partition,
+            "qos": self.qos,
             "nodelist": self.nodelist,
             "exclude": self.exclude,
             "account": self.account,
